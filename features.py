@@ -42,9 +42,21 @@ COMMENT_RE = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|//[^\n]*|/
 PREPROC_RE = re.compile(r"^[ \t]*#[^\n]*", re.M)
 
 
+INCLUDE_RE = re.compile(r'#[ \t]*include[ \t]*(?:<[^<>\n]*>|"[^"\n]*")')
+# Para código de UNA línea: no se sabe dónde acaba un comentario // o una directiva,
+# así que se quita solo la marca y nunca el resto del programa.
+COMMENT_UNA_LINEA_RE = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|//|/\*.*?\*/""", re.S)
+DIRECTIVA_RE = re.compile(r"#[ \t]*(?:define|undef|ifdef|ifndef|if|elif|else|endif|pragma)\b")
+
+
 def normalize(code):
-    code = str(code).replace("\r", "")
-    code = COMMENT_RE.sub(lambda m: m.group(1) or "\n" * m.group(0).count("\n") or " ", code)
+    code = str(code).replace("\r\n", "\n").replace("\r", "\n")
+    una_linea = "\n" not in code.strip()
+    comentarios = COMMENT_UNA_LINEA_RE if una_linea else COMMENT_RE
+    code = comentarios.sub(lambda m: m.group(1) or "\n" * m.group(0).count("\n") or " ", code)
+    code = INCLUDE_RE.sub(" ", code)          # quita solo el #include, no lo que sigue
+    if una_linea:
+        return DIRECTIVA_RE.sub(" ", code)
     return PREPROC_RE.sub("", code)
 
 
