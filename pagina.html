@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detector de plagio en C++</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f5f3ff;--card:#ffffff;--ink:#1e1a33;--muted:#6a6585;--line:#e3dff3;--brand:#6240f5;--brand2:#9a7dff;--ok:#0f9f78;--warn:#dd6b20;--code:#faf9ff}
+@media (prefers-color-scheme:dark){:root{--bg:#131120;--card:#1d1a2e;--ink:#f2effc;--muted:#a49fc0;--line:#322e49;--brand:#8a6fff;--brand2:#b6a2ff;--ok:#3ccf9f;--warn:#ff9a55;--code:#171526}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 18px 48px}
+h1{margin:0;font-size:clamp(26px,4vw,38px);letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--brand),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);margin:6px 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.chips small{color:var(--muted)}
+button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px}
+button:hover{border-color:var(--brand)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 10px}
+.panel label{display:block;font-weight:600;margin:2px 4px 8px}
+textarea{width:100%;min-height:300px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--code);color:var(--ink);padding:12px;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+textarea:focus{outline:2px solid var(--brand);border-color:transparent}
+.actions{display:flex;gap:10px;margin:16px 0;flex-wrap:wrap}
+#go{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;border:0;font-weight:600;padding:11px 26px;font-size:17px}
+#go:disabled{opacity:.6;cursor:wait}
+#msg{color:var(--muted);margin:0 0 12px;min-height:1.5em}
+#msg.err{color:var(--warn)}
+#out{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.pct{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.badge{display:inline-block;padding:5px 14px;border-radius:999px;font-weight:600;color:#fff}
+.badge.si{background:var(--warn)}.badge.no{background:var(--ok)}
+.bar{position:relative;height:14px;border-radius:99px;background:var(--line);margin:18px 0 6px;overflow:visible}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ok),var(--brand2),var(--warn));transition:width .6s}
+.bar b{position:absolute;top:-5px;width:2px;height:24px;background:var(--ink);left:50%}
+.scale{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+h3{margin:22px 0 8px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+.aviso{margin:16px 0 0;color:var(--muted);font-size:14px}
+footer{margin-top:26px;color:var(--muted);font-size:13px;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1><span>Detector de plagio</span> en C++</h1>
+  <p class="sub">Pega dos programas y el modelo estima qué tan parecidos son.</p>
+
+  <div class="chips" id="ejemplos" hidden><small>Cargar ejemplo:</small></div>
+
+  <div class="grid">
+    <div class="panel"><label for="a">Código A</label><textarea id="a" spellcheck="false" placeholder="Pega aquí el primer programa en C++"></textarea></div>
+    <div class="panel"><label for="b">Código B</label><textarea id="b" spellcheck="false" placeholder="Pega aquí el segundo programa en C++"></textarea></div>
+  </div>
+
+  <div class="actions">
+    <button id="go" type="button">Comparar</button>
+    <button id="clear" type="button">Limpiar</button>
+  </div>
+  <p id="msg" role="status"></p>
+
+  <section id="out" hidden>
+    <div class="top">
+      <div class="pct" id="pct"></div>
+      <div><span class="badge" id="badge"></span><div class="sub" style="margin:6px 0 0">puntaje del modelo</div></div>
+    </div>
+    <div class="bar"><i id="fill" style="width:0"></i><b title="Umbral del modelo: 50%"></b></div>
+    <div class="scale"><span>0% distintos</span><span>umbral 50%</span><span>100% muy parecidos</span></div>
+    <div id="ev"></div>
+    <p class="aviso" id="aviso"></p>
+  </section>
+
+  <footer id="pie">Prototipo de detección de plagio · el parecido no prueba plagio por sí solo</footer>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const A = $("#a"), B = $("#b"), go = $("#go"), msg = $("#msg"), out = $("#out");
+
+function aviso(t, err){ msg.textContent = t || ""; msg.className = err ? "err" : ""; }
+
+fetch("/").then(r => r.json()).then(j => {
+  const m = j.metricas_prueba; if (!m) return;
+  $("#pie").textContent = "Prototipo · en pruebas: F1 " + m.f1.toFixed(2) + " · exactitud " + m.accuracy.toFixed(2) +
+    " · AUC " + m.auc.toFixed(2) + " · el parecido no prueba plagio por sí solo";
+}).catch(() => {});
+
+fetch("/ejemplos").then(r => r.json()).then(lista => {
+  if (!lista.length) return;
+  const caja = $("#ejemplos"); caja.hidden = false;
+  lista.forEach(e => {
+    const bt = document.createElement("button");
+    bt.type = "button"; bt.textContent = e.titulo;
+    bt.onclick = () => { A.value = e.code_a; B.value = e.code_b; out.hidden = true; aviso("Ejemplo cargado. Presiona Comparar."); };
+    caja.appendChild(bt);
+  });
+}).catch(() => {});
+
+$("#clear").onclick = () => { A.value = B.value = ""; out.hidden = true; aviso(""); A.focus(); };
+
+async function comparar(){
+  if (!A.value.trim() || !B.value.trim()) { aviso("Pega código en los dos cuadros.", true); return; }
+  go.disabled = true; go.textContent = "Analizando…"; out.hidden = true; aviso("");
+  const lento = setTimeout(() => aviso("Si el servicio estaba dormido, puede tardar hasta un minuto…"), 6000);
+  try {
+    const r = await fetch("/score", {method: "POST", headers: {"Content-Type": "application/json"},
+                                     body: JSON.stringify({code_a: A.value, code_b: B.value})});
+    const j = await r.json();
+    if (!r.ok) { aviso(typeof j.detail === "string" ? j.detail : "No pude analizar esos códigos. Revisa que no estén vacíos.", true); return; }
+    mostrar(j); aviso("");
+  } catch (e) {
+    aviso("No pude conectar con el servicio. Intenta de nuevo en unos segundos.", true);
+  } finally {
+    clearTimeout(lento); go.disabled = false; go.textContent = "Comparar";
+  }
+}
+
+function mostrar(j){
+  const pct = Math.round(j.score * 100);
+  $("#pct").textContent = pct + "%";
+  const b = $("#badge");
+  b.textContent = j.plagio ? "Posible plagio" : "No parece plagio";
+  b.className = "badge " + (j.plagio ? "si" : "no");
+  $("#fill").style.width = "0"; out.hidden = false;
+  requestAnimationFrame(() => { $("#fill").style.width = pct + "%"; });
+  const ev = $("#ev"); ev.replaceChildren();
+  if (j.evidencia && j.evidencia.length) {
+    const h = document.createElement("h3"); h.textContent = "Partes que se parecen"; ev.appendChild(h);
+    const t = document.createElement("table");
+    const cab = t.createTHead().insertRow();
+    ["Línea en A", "Línea en B", "Estructura", "Parecido"].forEach(x => { const th = document.createElement("th"); th.textContent = x; cab.appendChild(th); });
+    const cuerpo = t.createTBody();
+    const vistos = new Set();
+    j.evidencia.filter(c => { const k = c.linea_a + "|" + c.linea_b + "|" + c.estructura; return vistos.has(k) ? false : vistos.add(k); })
+      .slice(0, 8).forEach(c => {
+      const f = cuerpo.insertRow();
+      [c.linea_a, c.linea_b, c.estructura, Math.round(c.similitud * 100) + "%"].forEach(x => f.insertCell().textContent = x);
+    });
+    ev.appendChild(t);
+  }
+  $("#aviso").textContent = j.aviso || "";
+  out.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+go.onclick = comparar;
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") comparar(); });
+</script>
+</body>
+</html>

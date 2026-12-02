@@ -1,16 +1,28 @@
+import json
 import pathlib
 
 import sklearn
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from joblib import load
 from pydantic import BaseModel, Field
 
 import features as F
 
-BUNDLE = load(pathlib.Path(__file__).parent / "model" / "plagio-v1.joblib")
+BASE = pathlib.Path(__file__).parent
+BUNDLE = load(BASE / "model" / "plagio-v1.joblib")
 assert BUNDLE["feats"] == F.FEATS, "features.py no coincide con el modelo: vuelve a entrenar"
 assert BUNDLE["sklearn"] == sklearn.__version__, "La versión de scikit-learn no es la del entrenamiento"
+
+
+def leer(nombre, por_defecto):
+    ruta = BASE / nombre
+    return ruta.read_text(encoding="utf-8") if ruta.exists() else por_defecto
+
+
+PAGINA = leer("pagina.html", "<h1>Falta pagina.html</h1>")
+EJEMPLOS = json.loads(leer("ejemplos.json", "[]"))
 
 app = FastAPI(title="Detección de plagio en C++")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -54,7 +66,18 @@ class OutputData(BaseModel):
 
 @app.get("/")
 def health():
-    return {"status": "ok", "lenguaje": "cpp", "metricas_prueba": BUNDLE["metricas"], "docs": "/docs"}
+    return {"status": "ok", "lenguaje": "cpp", "metricas_prueba": BUNDLE["metricas"],
+            "docs": "/docs", "app": "/app"}
+
+
+@app.get("/app", response_class=HTMLResponse, include_in_schema=False)
+def pagina():
+    return PAGINA
+
+
+@app.get("/ejemplos", include_in_schema=False)
+def ejemplos():
+    return EJEMPLOS
 
 
 @app.post("/score", response_model=OutputData)
