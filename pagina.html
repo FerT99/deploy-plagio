@@ -68,10 +68,11 @@ footer{margin-top:26px;color:var(--muted);font-size:13px;text-align:center}
   <section id="out" hidden>
     <div class="top">
       <div class="pct" id="pct"></div>
-      <div><span class="badge" id="badge"></span><div class="sub" style="margin:6px 0 0">puntaje del modelo</div></div>
+      <div><span class="badge" id="badge"></span><div class="sub" id="lbl" style="margin:6px 0 0">puntaje del modelo</div></div>
     </div>
     <div class="bar"><i id="fill" style="width:0"></i><b title="Umbral del modelo: 50%"></b></div>
     <div class="scale"><span>0% distintos</span><span>umbral 50%</span><span>100% muy parecidos</span></div>
+    <p class="aviso" id="regla" hidden></p>
     <div id="ev"></div>
     <p class="aviso" id="aviso"></p>
   </section>
@@ -145,6 +146,10 @@ function mostrar(j){
     ev.appendChild(t);
   }
   $("#aviso").textContent = j.aviso || "";
+  const rg = $("#regla");
+  rg.hidden = !j.regla;
+  $("#lbl").textContent = j.regla ? "regla de copia" : "puntaje del modelo";
+  if (j.regla) rg.textContent = j.regla + ". El modelo por sí solo daba " + Math.round(j.score_modelo * 100) + "%.";
   out.scrollIntoView({behavior: "smooth", block: "nearest"});
 }
 

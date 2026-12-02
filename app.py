@@ -24,6 +24,22 @@ def leer(nombre, por_defecto):
 PAGINA = leer("pagina.html", "<h1>Falta pagina.html</h1>")
 EJEMPLOS = json.loads(leer("ejemplos.json", "[]"))
 
+MIN_TOK_EXACTA = 10       # menos de esto es un programa demasiado corto para afirmar nada
+MIN_TOK_ESTRUCTURA = 25
+
+
+def regla_copia(code_a, code_b):
+    """Detecta copias que el modelo no aprendió a ver (no había ninguna en el entrenamiento)."""
+    ta, tb = F.tokenize(code_a)[0], F.tokenize(code_b)[0]
+    if ta != tb:
+        return None
+    if len(ta) >= MIN_TOK_EXACTA and F.code_key(code_a) == F.code_key(code_b):
+        return 1.0, "Copia exacta: los códigos son iguales salvo espacios, comentarios o #include"
+    if MIN_TOK_ESTRUCTURA <= len(ta) < F.MAX_TOK:
+        return 0.95, "Misma estructura: solo cambian nombres de variables, números o textos"
+    return None
+
+
 app = FastAPI(title="Detección de plagio en C++")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
@@ -62,6 +78,8 @@ class OutputData(BaseModel):
     plagio: bool
     evidencia: list[Coincidencia]
     aviso: str
+    regla: str | None = None
+    score_modelo: float
 
 
 @app.get("/")
@@ -87,7 +105,10 @@ def score(data: InputData):
         raise HTTPException(422, "Alguno de los códigos no tiene instrucciones")
     x, ia, ib = F.vector_par(data.code_a, data.code_b, BUNDLE["tfidfs"])
     p = float(BUNDLE["model"].predict_proba(x)[0, 1])
-    return {"score": p,
-            "plagio": p >= BUNDLE["umbral"],
+    r = regla_copia(data.code_a, data.code_b)
+    return {"score": r[0] if r else p,
+            "plagio": True if r else p >= BUNDLE["umbral"],
             "evidencia": F.explicar_par(ia, ib, BUNDLE["tfidfs"]),
-            "aviso": "Resultado orientativo: una persona debe revisar el caso."}
+            "aviso": "Resultado orientativo: una persona debe revisar el caso.",
+            "regla": r[1] if r else None,
+            "score_modelo": p}
